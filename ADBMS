@@ -1,0 +1,82 @@
+-- ================================
+-- Setup: Create StudentEnrollments Table
+-- ================================
+DROP TABLE IF EXISTS StudentEnrollments;
+
+CREATE TABLE StudentEnrollments (
+    enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
+    student_name  VARCHAR(100) NOT NULL,
+    course_id     VARCHAR(10) NOT NULL,
+    enrollment_date DATE NOT NULL,
+    CONSTRAINT unique_student_course UNIQUE (student_name, course_id)
+);
+
+-- Sample Data
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES
+('Ashish', 'CSE101', '2024-07-01'),
+('Smaran', 'CSE102', '2024-07-01'),
+('Vaibhav', 'CSE101', '2024-07-01');
+-- User A tries to insert (Ashish, CSE101)
+START TRANSACTION;
+
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES ('Ashish', 'CSE101', CURDATE());
+
+-- This succeeds if not already present
+COMMIT;
+
+-- User B tries the same (Ashish, CSE101) at the same time
+START TRANSACTION;
+
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES ('Ashish', 'CSE101', CURDATE());
+
+-- This will FAIL due to unique constraint
+-- Error: Duplicate entry 'Ashish-CSE101' for key 'unique_student_course'
+COMMIT;
+-- User A: Start transaction and lock the row
+START TRANSACTION;
+
+SELECT * FROM StudentEnrollments
+WHERE student_name = 'Ashish' AND course_id = 'CSE101'
+FOR UPDATE;
+
+-- Row is now locked until COMMIT or ROLLBACK
+
+-- User B: At the same time, tries to update the same row
+START TRANSACTION;
+
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-08-01'
+WHERE student_name = 'Ashish' AND course_id = 'CSE101';
+
+-- This will be BLOCKED until User A commits or rollbacks
+-- Assume initial data:
+-- enrollment_id=1, student_name='Ashish', course_id='CSE101', enrollment_date='2024-07-01'
+
+-- User A updates with lock
+START TRANSACTION;
+SELECT * FROM StudentEnrollments
+WHERE enrollment_id = 1
+FOR UPDATE;
+
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-09-01'
+WHERE enrollment_id = 1;
+
+-- Keeps transaction open, not committed yet
+
+-- User B also tries to update the same record
+START TRANSACTION;
+UPDATE StudentEnrollments
+SET enrollment_date = '2024-10-01'
+WHERE enrollment_id = 1;
+
+-- User B will be BLOCKED until User A commits or rollbacks
+
+-- When User A COMMITs:
+COMMIT;
+
+-- Only then User B’s update will proceed
+-- Final result: enrollment_date = '2024-10-01'
